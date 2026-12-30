@@ -44,3 +44,4 @@ bun run gen:binance-key
 bun run scheduler:local
 ```
 # trading-agent
+# trading-agent
