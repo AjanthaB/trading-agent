@@ -1,0 +1,18 @@
+{
+  "name": "@steady/brokers",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@steady/core": "workspace:*",
+    "ccxt": "^4.4.55",
+    "decimal.js": "^10.5.0"
+  }
+}

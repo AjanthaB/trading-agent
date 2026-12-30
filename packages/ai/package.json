@@ -1,0 +1,20 @@
+{
+  "name": "@steady/ai",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ai-sdk/google": "^1.1.24",
+    "@steady/core": "workspace:*",
+    "ai": "^4.1.54",
+    "decimal.js": "^10.5.0",
+    "zod": "^3.24.2"
+  }
+}
