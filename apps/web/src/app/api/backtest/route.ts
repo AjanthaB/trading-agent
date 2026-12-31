@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { generateSyntheticDataset, runWalkForward, type StrategyId } from "@steady/core";
+import { requireOwnerSession } from "@/lib/require-owner";
 
 const schema = z.object({
   strategyId: z
@@ -10,6 +11,9 @@ const schema = z.object({
 });
 
 export async function POST(req: Request) {
+  const auth = await requireOwnerSession();
+  if (!auth.ok) return auth.response;
+
   const body = await req.json().catch(() => ({}));
   const parsed = schema.safeParse(body);
   if (!parsed.success) {

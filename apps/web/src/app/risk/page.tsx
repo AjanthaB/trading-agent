@@ -8,6 +8,7 @@ const HARD_RULES = [
   { rule: "Spot only", stocks: "No margin, shorts, options", crypto: "No margin, futures, leverage" },
   { rule: "Max single order", stocks: "$40 ($1 min)", crypto: "$25 buy ($5 min); sells uncapped" },
   { rule: "Drawdown breaker", stocks: "Satellite −15% pauses buys", crypto: "Crypto −35% pauses buys (sells OK)" },
+  { rule: "Daily P&L targets", stocks: "Optional % / USD limits (Core safe)", crypto: "Optional % / USD limits (sells OK)" },
   { rule: "Data freshness", stocks: "< 15 min, ±5% prev close", crypto: "< 5 min, ±8% 3-source median" },
   { rule: "AI high-severity flag", stocks: "Pauses buys only", crypto: "Pauses buys only (never blocks sells)" },
   { rule: "Cash / API safety", stocks: "T+1 settled cash, market hours", crypto: "Ed25519 key; withdrawals/margin OFF" },

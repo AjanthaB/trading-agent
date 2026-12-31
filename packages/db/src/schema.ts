@@ -62,6 +62,18 @@ export const settings = pgTable("settings", {
   requireFirstSaleApproval: boolean("require_first_sale_approval")
     .notNull()
     .default(true),
+  dailyLossLimitPct: numeric("daily_loss_limit_pct", { precision: 8, scale: 4 }),
+  dailyLossLimitUsd: numeric("daily_loss_limit_usd", { precision: 20, scale: 8 }),
+  dailyProfitTargetPct: numeric("daily_profit_target_pct", { precision: 8, scale: 4 }),
+  dailyProfitTargetUsd: numeric("daily_profit_target_usd", { precision: 20, scale: 8 }),
+  dailyLossAction: text("daily_loss_action")
+    .$type<"pause_only" | "pause_and_flatten">()
+    .notNull()
+    .default("pause_only"),
+  dailyProfitAction: text("daily_profit_action")
+    .$type<"pause_only" | "pause_and_flatten">()
+    .notNull()
+    .default("pause_and_flatten"),
   telegramChatId: text("telegram_chat_id"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

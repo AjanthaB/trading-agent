@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { tryGetDb, approvals } from "@steady/db";
 import { eq } from "drizzle-orm";
+import { requireOwnerSession } from "@/lib/require-owner";
 import { decideDemoApproval } from "@/lib/state";
 
 const schema = z.object({
@@ -10,6 +11,9 @@ const schema = z.object({
 });
 
 export async function POST(req: Request) {
+  const auth = await requireOwnerSession();
+  if (!auth.ok) return auth.response;
+
   const body = await req.json().catch(() => null);
   const parsed = schema.safeParse(body);
   if (!parsed.success) {

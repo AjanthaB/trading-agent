@@ -63,6 +63,16 @@ export async function GET(req: Request) {
       settledCashUsd: new Decimal(state.cashUsd),
       satelliteDrawdownPct: state.satelliteDrawdownPct / 100,
       cryptoDrawdownPct: state.cryptoDrawdownPct / 100,
+      dailyPnlUsd: state.dailyPnlUsd,
+      dailyPnlPct: state.dailyPnlPct,
+      dailyPnlTargets: {
+        lossLimitPct: state.dailyLossLimitPct,
+        lossLimitUsd: state.dailyLossLimitUsd,
+        profitTargetPct: state.dailyProfitTargetPct,
+        profitTargetUsd: state.dailyProfitTargetUsd,
+        lossAction: state.dailyLossAction,
+        profitAction: state.dailyProfitAction,
+      },
       quotes: {
         VOO: { priceUsd: 512.3, prevCloseUsd: 510, timestampMs: nowMs },
         QQQ: { priceUsd: 492.0, prevCloseUsd: 490, timestampMs: nowMs },

@@ -30,6 +30,7 @@ export default defineConfig({
   schema: "./src/schema.ts",
   out: "./drizzle",
   dialect: "postgresql",
+  schemaFilter: ["public"],
   dbCredentials: {
     // Prefer unpooled connection for schema migrations on Neon
     url: process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL ?? "",

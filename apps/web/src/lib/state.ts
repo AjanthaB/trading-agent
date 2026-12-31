@@ -1,6 +1,6 @@
-import type { CoinClass, EventFlag } from "@steady/core";
-import { hasDatabaseConfigured, tryGetDb, settings, orders, holdings, aiBriefs, riskEvents, approvals, brokerAccounts, users } from "@steady/db";
-import { desc, eq } from "drizzle-orm";
+import { evaluateDailyPnl, type CoinClass, type DailyPnlAction, type EventFlag } from "@steady/core";
+import { hasDatabaseConfigured, tryGetDb, settings, orders, holdings, aiBriefs, riskEvents, approvals, brokerAccounts, users, portfolioSnapshots } from "@steady/db";
+import { asc, desc, eq } from "drizzle-orm";
 
 export interface DashboardHolding {
   assetClass: "equity" | "crypto";
@@ -82,6 +82,16 @@ export interface AppState {
   coreSplitPct: number;
   satelliteSplitPct: number;
   requireFirstSaleApproval: boolean;
+  dailyLossLimitPct: number | null;
+  dailyLossLimitUsd: number | null;
+  dailyProfitTargetPct: number | null;
+  dailyProfitTargetUsd: number | null;
+  dailyLossAction: DailyPnlAction;
+  dailyProfitAction: DailyPnlAction;
+  dailyBaselineValueUsd: number;
+  dailyPnlUsd: number;
+  dailyPnlPct: number;
+  dailyPnlBreach: "none" | "loss_limit" | "profit_target";
   telegramLinked: boolean;
   alpacaConfigured: boolean;
   binanceConfigured: boolean;
@@ -106,6 +116,12 @@ export interface AppState {
 let demoKillSwitch = false;
 let demoKillSwitchReason: string | null = null;
 let demoRequireApproval = true;
+let demoDailyLossLimitPct: number | null = null;
+let demoDailyLossLimitUsd: number | null = null;
+let demoDailyProfitTargetPct: number | null = null;
+let demoDailyProfitTargetUsd: number | null = null;
+let demoDailyLossAction: DailyPnlAction = "pause_only";
+let demoDailyProfitAction: DailyPnlAction = "pause_and_flatten";
 let demoMode: "paper" | "live" = "paper";
 let demoTelegramLinked = false;
 let demoAlpacaConfigured = false;
@@ -217,12 +233,24 @@ export function decideDemoApproval(id: string, status: "approved" | "rejected"):
 
 export function updateDemoSettings(patch: {
   requireFirstSaleApproval?: boolean;
+  dailyLossLimitPct?: number | null;
+  dailyLossLimitUsd?: number | null;
+  dailyProfitTargetPct?: number | null;
+  dailyProfitTargetUsd?: number | null;
+  dailyLossAction?: DailyPnlAction;
+  dailyProfitAction?: DailyPnlAction;
   telegramLinked?: boolean;
   alpacaConfigured?: boolean;
   binanceConfigured?: boolean;
   mode?: "paper" | "live";
 }): void {
   if (patch.requireFirstSaleApproval !== undefined) demoRequireApproval = patch.requireFirstSaleApproval;
+  if (patch.dailyLossLimitPct !== undefined) demoDailyLossLimitPct = patch.dailyLossLimitPct;
+  if (patch.dailyLossLimitUsd !== undefined) demoDailyLossLimitUsd = patch.dailyLossLimitUsd;
+  if (patch.dailyProfitTargetPct !== undefined) demoDailyProfitTargetPct = patch.dailyProfitTargetPct;
+  if (patch.dailyProfitTargetUsd !== undefined) demoDailyProfitTargetUsd = patch.dailyProfitTargetUsd;
+  if (patch.dailyLossAction !== undefined) demoDailyLossAction = patch.dailyLossAction;
+  if (patch.dailyProfitAction !== undefined) demoDailyProfitAction = patch.dailyProfitAction;
   if (patch.telegramLinked !== undefined) demoTelegramLinked = patch.telegramLinked;
   if (patch.alpacaConfigured !== undefined) demoAlpacaConfigured = patch.alpacaConfigured;
   if (patch.binanceConfigured !== undefined) demoBinanceConfigured = patch.binanceConfigured;
@@ -244,6 +272,16 @@ export async function getAppState(): Promise<AppState> {
     coreSplitPct: 70,
     satelliteSplitPct: 30,
     requireFirstSaleApproval: demoRequireApproval,
+    dailyLossLimitPct: demoDailyLossLimitPct,
+    dailyLossLimitUsd: demoDailyLossLimitUsd,
+    dailyProfitTargetPct: demoDailyProfitTargetPct,
+    dailyProfitTargetUsd: demoDailyProfitTargetUsd,
+    dailyLossAction: demoDailyLossAction,
+    dailyProfitAction: demoDailyProfitAction,
+    dailyBaselineValueUsd: 246.2,
+    dailyPnlUsd: 2.42,
+    dailyPnlPct: 0.98,
+    dailyPnlBreach: "none",
     telegramLinked: demoTelegramLinked,
     alpacaConfigured: demoAlpacaConfigured,
     binanceConfigured: demoBinanceConfigured,
@@ -333,7 +371,8 @@ export async function getAppState(): Promise<AppState> {
   if (!db) return baseDemo;
 
   try {
-    const [settingsRows, userRows, holdingRows, orderRows, briefRows, riskRows, approvalRows, brokerRows] =
+    const todayUtc = new Date().toISOString().slice(0, 10);
+    const [settingsRows, userRows, holdingRows, orderRows, briefRows, riskRows, approvalRows, brokerRows, todaySnapRows, latestSnapRows] =
       await Promise.all([
         db.select().from(settings).where(eq(settings.id, 1)).limit(1),
         db.select().from(users).limit(1),
@@ -343,6 +382,17 @@ export async function getAppState(): Promise<AppState> {
         db.select().from(riskEvents).orderBy(desc(riskEvents.createdAt)).limit(50),
         db.select().from(approvals).orderBy(desc(approvals.createdAt)).limit(25),
         db.select().from(brokerAccounts).limit(10),
+        db
+          .select()
+          .from(portfolioSnapshots)
+          .where(eq(portfolioSnapshots.snapshotDate, todayUtc))
+          .orderBy(asc(portfolioSnapshots.createdAt))
+          .limit(1),
+        db
+          .select()
+          .from(portfolioSnapshots)
+          .orderBy(desc(portfolioSnapshots.createdAt))
+          .limit(1),
       ]);
 
     const s = settingsRows[0];
@@ -361,7 +411,18 @@ export async function getAppState(): Promise<AppState> {
       baseDemo.coreSplitPct = Number(s.coreSplitPct);
       baseDemo.satelliteSplitPct = Number(s.satelliteSplitPct);
       baseDemo.requireFirstSaleApproval = s.requireFirstSaleApproval;
+      baseDemo.dailyLossLimitPct = s.dailyLossLimitPct != null ? Number(s.dailyLossLimitPct) : null;
+      baseDemo.dailyLossLimitUsd = s.dailyLossLimitUsd != null ? Number(s.dailyLossLimitUsd) : null;
+      baseDemo.dailyProfitTargetPct = s.dailyProfitTargetPct != null ? Number(s.dailyProfitTargetPct) : null;
+      baseDemo.dailyProfitTargetUsd = s.dailyProfitTargetUsd != null ? Number(s.dailyProfitTargetUsd) : null;
+      baseDemo.dailyLossAction = s.dailyLossAction;
+      baseDemo.dailyProfitAction = s.dailyProfitAction;
       baseDemo.telegramLinked = Boolean(s.telegramChatId);
+    }
+
+    const baselineSnap = todaySnapRows[0] ?? latestSnapRows[0];
+    if (baselineSnap) {
+      baseDemo.dailyBaselineValueUsd = Number(baselineSnap.totalValueUsd);
     }
 
     baseDemo.userConfigured = userRows.length > 0;
@@ -434,6 +495,22 @@ export async function getAppState(): Promise<AppState> {
   } catch {
     // Gracefully return demo state if DB tables haven't been pushed yet
   }
+
+  const dailyStatus = evaluateDailyPnl({
+    baselineValueUsd: baseDemo.dailyBaselineValueUsd,
+    currentValueUsd: baseDemo.totalValueUsd,
+    targets: {
+      lossLimitPct: baseDemo.dailyLossLimitPct,
+      lossLimitUsd: baseDemo.dailyLossLimitUsd,
+      profitTargetPct: baseDemo.dailyProfitTargetPct,
+      profitTargetUsd: baseDemo.dailyProfitTargetUsd,
+      lossAction: baseDemo.dailyLossAction,
+      profitAction: baseDemo.dailyProfitAction,
+    },
+  });
+  baseDemo.dailyPnlUsd = dailyStatus.pnlUsd;
+  baseDemo.dailyPnlPct = dailyStatus.pnlPct;
+  baseDemo.dailyPnlBreach = dailyStatus.breach;
 
   return baseDemo;
 }

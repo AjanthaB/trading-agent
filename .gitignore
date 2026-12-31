@@ -21,3 +21,5 @@ coverage/
 .DS_Store
 .vercel/
 .neon
+.vercel
+.env*
