@@ -12,6 +12,7 @@ import {
   createSettlement,
   computeDcaMultiplier,
   decideCoreSmartDca,
+  evaluateDailyPnl,
   evaluateRisk,
   classifyCoin,
   decideCryptoDca,
@@ -305,6 +306,89 @@ describe("Risk Engine", () => {
     const res = evaluateRisk(validStockBuy, baseRiskState({ settledCashUsd: new Decimal(5) }));
     expect(res.approved).toBe(false);
     expect(res.rule).toBe("settled_cash");
+  });
+
+  test("evaluateDailyPnl triggers on % or USD limits (whichever hits first) and loss takes priority", () => {
+    // Disabled / within bounds
+    expect(
+      evaluateDailyPnl({ baselineValueUsd: 1000, currentValueUsd: 980, targets: {} }).breach
+    ).toBe("none");
+    expect(
+      evaluateDailyPnl({
+        baselineValueUsd: 1000,
+        currentValueUsd: 985,
+        targets: { lossLimitPct: 3, lossLimitUsd: 50, profitTargetPct: 5, profitTargetUsd: 60 },
+      }).breach
+    ).toBe("none");
+
+    // % loss hits first (-3.5% <= -3%, -$35 > -$50)
+    const lossPct = evaluateDailyPnl({
+      baselineValueUsd: 1000,
+      currentValueUsd: 965,
+      targets: { lossLimitPct: 3, lossLimitUsd: 50, lossAction: "pause_only" },
+    });
+    expect(lossPct.breach).toBe("loss_limit");
+    expect(lossPct.action).toBe("pause_only");
+
+    // USD loss hits first (-$25 <= -$20, -2.5% > -5%)
+    const lossUsd = evaluateDailyPnl({
+      baselineValueUsd: 1000,
+      currentValueUsd: 975,
+      targets: { lossLimitPct: 5, lossLimitUsd: 20, lossAction: "pause_and_flatten" },
+    });
+    expect(lossUsd.breach).toBe("loss_limit");
+    expect(lossUsd.action).toBe("pause_and_flatten");
+
+    // % profit hits first (+5.5% >= +5%, +$55 < +$80)
+    const profitPct = evaluateDailyPnl({
+      baselineValueUsd: 1000,
+      currentValueUsd: 1055,
+      targets: { profitTargetPct: 5, profitTargetUsd: 80 },
+    });
+    expect(profitPct.breach).toBe("profit_target");
+    expect(profitPct.action).toBe("pause_and_flatten");
+
+    // USD profit hits first (+$30 >= +$25, +3% < +5%)
+    const profitUsd = evaluateDailyPnl({
+      baselineValueUsd: 1000,
+      currentValueUsd: 1030,
+      targets: { profitTargetPct: 5, profitTargetUsd: 25, profitAction: "pause_only" },
+    });
+    expect(profitUsd.breach).toBe("profit_target");
+    expect(profitUsd.action).toBe("pause_only");
+  });
+
+  test("daily P&L guard blocks buys on breach but NEVER blocks sells", () => {
+    const lossState = baseRiskState({
+      dailyPnlUsd: -30,
+      dailyPnlPct: -3.0,
+      dailyPnlTargets: { lossLimitPct: 3, profitTargetPct: 5 },
+    });
+    const buyRes = evaluateRisk(validStockBuy, lossState);
+    expect(buyRes.approved).toBe(false);
+    expect(buyRes.rule).toBe("daily_loss_limit");
+
+    const sellIntent: OrderIntent = {
+      strategyId: "c1_trend200",
+      sleeve: "crypto",
+      assetClass: "crypto",
+      symbol: "BTC",
+      side: "sell",
+      notionalUsd: new Decimal(10),
+      reason: "protective sell",
+      decisionContext: {},
+    };
+    expect(evaluateRisk(sellIntent, lossState).approved).toBe(true);
+
+    const profitState = baseRiskState({
+      dailyPnlUsd: 60,
+      dailyPnlPct: 6.0,
+      dailyPnlTargets: { lossLimitPct: 3, profitTargetPct: 5 },
+    });
+    const profitBuyRes = evaluateRisk(validStockBuy, profitState);
+    expect(profitBuyRes.approved).toBe(false);
+    expect(profitBuyRes.rule).toBe("daily_profit_target");
+    expect(evaluateRisk(sellIntent, profitState).approved).toBe(true);
   });
 });
 

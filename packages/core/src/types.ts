@@ -15,6 +15,27 @@ export type StrategyId =
 
 export type CoinClass = "core" | "eligible" | "wind_down" | "stable" | "dust";
 
+export type DailyPnlAction = "pause_only" | "pause_and_flatten";
+
+export interface DailyPnlTargets {
+  lossLimitPct?: number | null; // positive magnitude e.g. 3 means -3%
+  lossLimitUsd?: number | null; // positive magnitude e.g. 25 means -$25
+  profitTargetPct?: number | null; // positive magnitude e.g. 5 means +5%
+  profitTargetUsd?: number | null; // positive magnitude e.g. 40 means +$40
+  lossAction?: DailyPnlAction;
+  profitAction?: DailyPnlAction;
+}
+
+export interface DailyPnlStatus {
+  baselineValueUsd: number;
+  currentValueUsd: number;
+  pnlUsd: number;
+  pnlPct: number; // percentage e.g. -3.2 or +5.1
+  breach: "none" | "loss_limit" | "profit_target";
+  reason?: string;
+  action?: DailyPnlAction;
+}
+
 export interface Bar {
   date: string; // YYYY-MM-DD (UTC)
   open: number;
@@ -119,6 +140,12 @@ export interface RiskState {
   satelliteDrawdownPct: number;
   /** Current Crypto total drawdown from peak as negative decimal e.g. -0.36 = -36% */
   cryptoDrawdownPct: number;
+  /** Optional intraday P&L vs UTC daily opening baseline */
+  dailyPnlUsd?: number;
+  /** Optional intraday P&L percent vs UTC daily opening baseline (e.g. -3.5 = -3.5%) */
+  dailyPnlPct?: number;
+  /** Optional daily profit/loss targets (triggers on whichever % or USD threshold hits first) */
+  dailyPnlTargets?: DailyPnlTargets;
   /** Current quote data keyed by symbol */
   quotes: Record<string, QuoteSanity>;
   /** Symbols held in the requesting strategy's own position book */

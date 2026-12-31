@@ -4,6 +4,7 @@ import { tryGetDb, settings, users, auditLog } from "@steady/db";
 import { eq } from "drizzle-orm";
 import { decryptSecret } from "@steady/shared";
 import { verifyTwoFactorCode } from "@/lib/auth";
+import { requireOwnerSession } from "@/lib/require-owner";
 import { setDemoKillSwitch } from "@/lib/state";
 
 const schema = z.object({
@@ -13,6 +14,9 @@ const schema = z.object({
 });
 
 export async function POST(req: Request) {
+  const auth = await requireOwnerSession();
+  if (!auth.ok) return auth.response;
+
   const body = await req.json().catch(() => null);
   const parsed = schema.safeParse(body);
   if (!parsed.success) {
@@ -52,7 +56,7 @@ export async function POST(req: Request) {
         })
         .where(eq(settings.id, 1));
       await db.insert(auditLog).values({
-        actor: "dashboard",
+        actor: auth.email,
         action: parsed.data.active ? "kill_switch_on" : "kill_switch_off",
         details: { reason },
       });

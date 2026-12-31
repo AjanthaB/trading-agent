@@ -112,6 +112,46 @@ export default function DashboardPage() {
           </div>
         </div>
 
+        <div className="card flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-semibold text-white">Daily P&amp;L Guardrail</span>
+              <span
+                className={`badge ${
+                  state?.dailyPnlBreach === "loss_limit"
+                    ? "bg-red-500/20 text-red-400 border border-red-500/30"
+                    : state?.dailyPnlBreach === "profit_target"
+                      ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
+                      : "bg-surfaceAlt text-gray-300"
+                }`}
+              >
+                {state?.dailyPnlBreach === "loss_limit"
+                  ? "Loss Limit Hit"
+                  : state?.dailyPnlBreach === "profit_target"
+                    ? "Profit Target Hit"
+                    : "Within Limits"}
+              </span>
+            </div>
+            <div className="text-xs text-gray-400">
+              Today:{" "}
+              <span className={(state?.dailyPnlUsd ?? 0) >= 0 ? "text-emerald-400" : "text-red-400"}>
+                {(state?.dailyPnlUsd ?? 0) >= 0 ? "+" : ""}${(state?.dailyPnlUsd ?? 0).toFixed(2)} (
+                {(state?.dailyPnlPct ?? 0) >= 0 ? "+" : ""}
+                {(state?.dailyPnlPct ?? 0).toFixed(2)}%)
+              </span>
+              {" · "}Loss:{" "}
+              {state?.dailyLossLimitPct != null ? `-${state.dailyLossLimitPct}%` : "off"} /{" "}
+              {state?.dailyLossLimitUsd != null ? `-$${state.dailyLossLimitUsd}` : "off"}
+              {" · "}Profit:{" "}
+              {state?.dailyProfitTargetPct != null ? `+${state.dailyProfitTargetPct}%` : "off"} /{" "}
+              {state?.dailyProfitTargetUsd != null ? `+$${state.dailyProfitTargetUsd}` : "off"}
+            </div>
+          </div>
+          <Link href="/settings" className="btn-secondary text-xs">
+            Configure Targets
+          </Link>
+        </div>
+
         {pendingApprovals.length > 0 && (
           <div className="card border-amber-500/40 bg-amber-950/20">
             <div className="flex items-center gap-2 text-sm font-medium text-amber-300">

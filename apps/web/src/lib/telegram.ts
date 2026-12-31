@@ -13,6 +13,15 @@ export function getTelegramBot(token = process.env.TELEGRAM_BOT_TOKEN): Bot | nu
 
   const bot = new Bot(token);
 
+  bot.use(async (ctx, next) => {
+    const allowedChatId = process.env.TELEGRAM_CHAT_ID?.trim();
+    const incomingChatId = String(ctx.chat?.id ?? ctx.from?.id ?? "");
+    if (!allowedChatId || incomingChatId !== allowedChatId) {
+      return;
+    }
+    await next();
+  });
+
   bot.command("status", async (ctx) => {
     const state = await getAppState();
     const lines = [

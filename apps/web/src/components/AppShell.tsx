@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { authClient } from "@/lib/neon-auth-client";
 import {
   LayoutDashboard,
   Wallet,
@@ -38,20 +39,31 @@ export function AppShell({
   onToggleKillSwitch?: () => void;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
+
+  async function handleSignOut() {
+    await authClient.signOut();
+    router.push("/login");
+    router.refresh();
+  }
 
   return (
     <div className="flex min-h-screen bg-canvas text-gray-100">
       <aside className="hidden w-60 shrink-0 flex-col border-r border-border bg-surface md:flex">
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent font-bold text-black">
-              S
-            </div>
+          <Link href="/" className="flex items-center gap-2.5">
+            <img
+              src="/logo.svg"
+              alt="Steady logo"
+              width={32}
+              height={32}
+              className="h-8 w-8 rounded-lg"
+            />
             <div>
               <div className="text-sm font-semibold tracking-tight text-white">Steady</div>
               <div className="text-[11px] text-gray-400">Autonomous ETF &amp; Crypto</div>
             </div>
-          </div>
+          </Link>
           <span
             className={`badge ${
               mode === "live"
@@ -93,16 +105,25 @@ export function AppShell({
               {killSwitch ? "Resume Trading" : "Kill Switch"}
             </button>
           )}
-          <Link href="/login" className="btn-secondary w-full gap-2">
+          <button onClick={handleSignOut} className="btn-secondary w-full gap-2">
             <LogOut className="h-4 w-4" />
-            Account
-          </Link>
+            Sign Out
+          </button>
         </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between border-b border-border bg-surface px-4 py-3 md:hidden">
-          <span className="font-semibold text-white">Steady</span>
+          <Link href="/" className="flex items-center gap-2">
+            <img
+              src="/logo.svg"
+              alt="Steady logo"
+              width={28}
+              height={28}
+              className="h-7 w-7 rounded-lg"
+            />
+            <span className="font-semibold text-white">Steady</span>
+          </Link>
           <span
             className={`badge ${
               mode === "live"

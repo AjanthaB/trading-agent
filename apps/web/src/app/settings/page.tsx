@@ -11,6 +11,12 @@ export default function SettingsPage() {
   const [binanceKey, setBinanceKey] = useState("");
   const [binancePem, setBinancePem] = useState("");
   const [telegramChatId, setTelegramChatId] = useState("");
+  const [dailyLossLimitPct, setDailyLossLimitPct] = useState("");
+  const [dailyLossLimitUsd, setDailyLossLimitUsd] = useState("");
+  const [dailyProfitTargetPct, setDailyProfitTargetPct] = useState("");
+  const [dailyProfitTargetUsd, setDailyProfitTargetUsd] = useState("");
+  const [dailyLossAction, setDailyLossAction] = useState<"pause_only" | "pause_and_flatten">("pause_only");
+  const [dailyProfitAction, setDailyProfitAction] = useState<"pause_only" | "pause_and_flatten">("pause_and_flatten");
   const [confirmPhrase, setConfirmPhrase] = useState("");
   const [password, setPassword] = useState("");
   const [totpCode, setTotpCode] = useState("");
@@ -19,7 +25,16 @@ export default function SettingsPage() {
 
   async function refresh() {
     const res = await fetch("/api/state", { cache: "no-store" });
-    if (res.ok) setState(await res.json());
+    if (res.ok) {
+      const data = (await res.json()) as AppState;
+      setState(data);
+      setDailyLossLimitPct(data.dailyLossLimitPct != null ? String(data.dailyLossLimitPct) : "");
+      setDailyLossLimitUsd(data.dailyLossLimitUsd != null ? String(data.dailyLossLimitUsd) : "");
+      setDailyProfitTargetPct(data.dailyProfitTargetPct != null ? String(data.dailyProfitTargetPct) : "");
+      setDailyProfitTargetUsd(data.dailyProfitTargetUsd != null ? String(data.dailyProfitTargetUsd) : "");
+      setDailyLossAction(data.dailyLossAction ?? "pause_only");
+      setDailyProfitAction(data.dailyProfitAction ?? "pause_and_flatten");
+    }
   }
 
   useEffect(() => {
@@ -160,6 +175,129 @@ export default function SettingsPage() {
             />
             Require one-time Telegram approval before the first sale of each existing Binance coin
           </label>
+        </div>
+
+        <div className="card space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-white">Daily Profit &amp; Loss Targets</h2>
+              <p className="text-xs text-gray-400">
+                Leave any field blank to disable. Triggers on whichever % or USD threshold hits first (Core ETFs remain untouched). Auto-resets at 00:00 UTC.
+              </p>
+            </div>
+            <span className="badge bg-surfaceAlt text-gray-300">
+              Today: {(state?.dailyPnlUsd ?? 0) >= 0 ? "+" : ""}${(state?.dailyPnlUsd ?? 0).toFixed(2)} ({(state?.dailyPnlPct ?? 0) >= 0 ? "+" : ""}{(state?.dailyPnlPct ?? 0).toFixed(2)}%)
+            </span>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-3 rounded-lg border border-border bg-surfaceAlt/50 p-4">
+              <div className="text-xs font-semibold uppercase tracking-wide text-red-400">
+                Daily Loss Limit
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs text-gray-400">Limit (%)</label>
+                  <input
+                    className="input"
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    placeholder="e.g. 3"
+                    value={dailyLossLimitPct}
+                    onChange={(e) => setDailyLossLimitPct(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-gray-400">Limit (USD)</label>
+                  <input
+                    className="input"
+                    type="number"
+                    min="0"
+                    step="1"
+                    placeholder="e.g. 25"
+                    value={dailyLossLimitUsd}
+                    onChange={(e) => setDailyLossLimitUsd(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-gray-400">Action when hit</label>
+                <select
+                  className="input"
+                  value={dailyLossAction}
+                  onChange={(e) =>
+                    setDailyLossAction(e.target.value as "pause_only" | "pause_and_flatten")
+                  }
+                >
+                  <option value="pause_only">Pause new buys only</option>
+                  <option value="pause_and_flatten">Pause buys &amp; flatten Satellite/Crypto</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="space-y-3 rounded-lg border border-border bg-surfaceAlt/50 p-4">
+              <div className="text-xs font-semibold uppercase tracking-wide text-emerald-400">
+                Daily Profit Target
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs text-gray-400">Target (%)</label>
+                  <input
+                    className="input"
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    placeholder="e.g. 5"
+                    value={dailyProfitTargetPct}
+                    onChange={(e) => setDailyProfitTargetPct(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-gray-400">Target (USD)</label>
+                  <input
+                    className="input"
+                    type="number"
+                    min="0"
+                    step="1"
+                    placeholder="e.g. 40"
+                    value={dailyProfitTargetUsd}
+                    onChange={(e) => setDailyProfitTargetUsd(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-gray-400">Action when hit</label>
+                <select
+                  className="input"
+                  value={dailyProfitAction}
+                  onChange={(e) =>
+                    setDailyProfitAction(e.target.value as "pause_only" | "pause_and_flatten")
+                  }
+                >
+                  <option value="pause_and_flatten">Take profit on Satellite/Crypto &amp; pause buys</option>
+                  <option value="pause_only">Pause new buys only</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <button
+            className="btn-primary"
+            onClick={() =>
+              postSettings({
+                action: "save_daily_pnl_targets",
+                dailyLossLimitPct: dailyLossLimitPct.trim() === "" ? null : Number(dailyLossLimitPct),
+                dailyLossLimitUsd: dailyLossLimitUsd.trim() === "" ? null : Number(dailyLossLimitUsd),
+                dailyProfitTargetPct: dailyProfitTargetPct.trim() === "" ? null : Number(dailyProfitTargetPct),
+                dailyProfitTargetUsd: dailyProfitTargetUsd.trim() === "" ? null : Number(dailyProfitTargetUsd),
+                dailyLossAction,
+                dailyProfitAction,
+              })
+            }
+          >
+            Save Daily P&amp;L Targets
+          </button>
         </div>
 
         <div className="card border-red-500/30 space-y-3">

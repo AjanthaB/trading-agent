@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ShieldCheck } from "lucide-react";
 import { authClient } from "@/lib/neon-auth-client";
 
 export default function LoginPage() {
@@ -39,12 +38,16 @@ export default function LoginPage() {
     <div className="flex min-h-screen items-center justify-center bg-canvas p-4">
       <div className="card w-full max-w-md space-y-5">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent text-black">
-            <ShieldCheck className="h-5 w-5" />
-          </div>
+          <img
+            src="/logo.svg"
+            alt="Steady logo"
+            width={40}
+            height={40}
+            className="h-10 w-10 rounded-xl"
+          />
           <div>
             <h1 className="text-lg font-semibold text-white">Steady Access</h1>
-            <p className="text-xs text-gray-400">Powered by Neon Auth</p>
+            <p className="text-xs text-gray-400">Private owner-only access (Neon Auth)</p>
           </div>
         </div>
 
@@ -64,6 +67,13 @@ export default function LoginPage() {
             Sign Up
           </button>
         </div>
+
+        {mode === "setup" && (
+          <p className="rounded-lg border border-amber-500/30 bg-amber-950/30 px-3 py-2 text-xs text-amber-200">
+            Registration is restricted to the configured owner email and requires{" "}
+            <code>ALLOW_OWNER_SIGNUP=true</code>.
+          </p>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {mode === "setup" && (

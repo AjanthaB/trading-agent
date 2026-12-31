@@ -5,6 +5,7 @@ import { tryGetDb, brokerAccounts, settings, users } from "@steady/db";
 import { eq } from "drizzle-orm";
 import { getAppState, updateDemoSettings } from "@/lib/state";
 import { verifyPassword, verifyTwoFactorCode } from "@/lib/auth";
+import { requireOwnerSession } from "@/lib/require-owner";
 import { decryptSecret } from "@steady/shared";
 
 const settingsSchema = z.discriminatedUnion("action", [
@@ -22,6 +23,15 @@ const settingsSchema = z.discriminatedUnion("action", [
     telegramChatId: z.string().optional(),
   }),
   z.object({
+    action: z.literal("save_daily_pnl_targets"),
+    dailyLossLimitPct: z.number().positive().max(100).nullable().optional(),
+    dailyLossLimitUsd: z.number().positive().max(1_000_000).nullable().optional(),
+    dailyProfitTargetPct: z.number().positive().max(1000).nullable().optional(),
+    dailyProfitTargetUsd: z.number().positive().max(1_000_000).nullable().optional(),
+    dailyLossAction: z.enum(["pause_only", "pause_and_flatten"]).optional(),
+    dailyProfitAction: z.enum(["pause_only", "pause_and_flatten"]).optional(),
+  }),
+  z.object({
     action: z.literal("go_live"),
     confirmationPhrase: z.string(),
     password: z.string().optional(),
@@ -30,6 +40,9 @@ const settingsSchema = z.discriminatedUnion("action", [
 ]);
 
 export async function POST(req: Request) {
+  const auth = await requireOwnerSession();
+  if (!auth.ok) return auth.response;
+
   const body = await req.json().catch(() => null);
   const parsed = settingsSchema.safeParse(body);
   if (!parsed.success) {
@@ -39,7 +52,17 @@ export async function POST(req: Request) {
   const db = tryGetDb();
 
   if (parsed.data.action === "save_broker") {
-    const masterKey = process.env.MASTER_KEY || "dev-only-key-change-in-production";
+    const masterKey =
+      process.env.MASTER_KEY ||
+      (process.env.NODE_ENV === "production"
+        ? undefined
+        : "dev-only-key-change-in-production");
+    if (!masterKey || masterKey.trim().length === 0) {
+      return NextResponse.json(
+        { error: "MASTER_KEY is not configured." },
+        { status: 503 }
+      );
+    }
     if (parsed.data.broker === "binance" && parsed.data.keyType !== "ed25519") {
       return NextResponse.json(
         { error: "Binance requires an Ed25519 key pair for serverless hosting (no fixed IP needed)." },
@@ -104,6 +127,74 @@ export async function POST(req: Request) {
       telegramLinked: parsed.data.telegramChatId ? true : undefined,
     });
     return NextResponse.json({ ok: true });
+  }
+
+  if (parsed.data.action === "save_daily_pnl_targets") {
+    const patch = {
+      ...(parsed.data.dailyLossLimitPct !== undefined
+        ? {
+            dailyLossLimitPct:
+              parsed.data.dailyLossLimitPct === null
+                ? null
+                : parsed.data.dailyLossLimitPct.toFixed(4),
+          }
+        : {}),
+      ...(parsed.data.dailyLossLimitUsd !== undefined
+        ? {
+            dailyLossLimitUsd:
+              parsed.data.dailyLossLimitUsd === null
+                ? null
+                : parsed.data.dailyLossLimitUsd.toFixed(8),
+          }
+        : {}),
+      ...(parsed.data.dailyProfitTargetPct !== undefined
+        ? {
+            dailyProfitTargetPct:
+              parsed.data.dailyProfitTargetPct === null
+                ? null
+                : parsed.data.dailyProfitTargetPct.toFixed(4),
+          }
+        : {}),
+      ...(parsed.data.dailyProfitTargetUsd !== undefined
+        ? {
+            dailyProfitTargetUsd:
+              parsed.data.dailyProfitTargetUsd === null
+                ? null
+                : parsed.data.dailyProfitTargetUsd.toFixed(8),
+          }
+        : {}),
+      ...(parsed.data.dailyLossAction !== undefined
+        ? { dailyLossAction: parsed.data.dailyLossAction }
+        : {}),
+      ...(parsed.data.dailyProfitAction !== undefined
+        ? { dailyProfitAction: parsed.data.dailyProfitAction }
+        : {}),
+      updatedAt: new Date(),
+    };
+
+    if (db) {
+      await db
+        .insert(settings)
+        .values({ id: 1, ...patch })
+        .onConflictDoUpdate({
+          target: settings.id,
+          set: patch,
+        });
+    }
+
+    updateDemoSettings({
+      dailyLossLimitPct: parsed.data.dailyLossLimitPct,
+      dailyLossLimitUsd: parsed.data.dailyLossLimitUsd,
+      dailyProfitTargetPct: parsed.data.dailyProfitTargetPct,
+      dailyProfitTargetUsd: parsed.data.dailyProfitTargetUsd,
+      dailyLossAction: parsed.data.dailyLossAction,
+      dailyProfitAction: parsed.data.dailyProfitAction,
+    });
+
+    return NextResponse.json({
+      ok: true,
+      message: "Daily profit & loss targets saved.",
+    });
   }
 
   // Go-Live Wizard hard gate

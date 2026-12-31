@@ -4,6 +4,8 @@ import {
   CORE_CRYPTO_SYMBOLS,
   STABLECOIN_SYMBOLS,
   STOCK_WHITELIST,
+  type DailyPnlStatus,
+  type DailyPnlTargets,
   type OrderIntent,
   type RiskDecision,
   type RiskState,
@@ -282,6 +284,129 @@ const ruleDrawdownBreaker: RiskRule = (intent, state) => {
   return null;
 };
 
+/**
+ * Evaluates today's P&L against optional % and USD daily profit/loss limits.
+ * Whichever threshold hits first triggers the breach. Loss limits take priority.
+ */
+export function evaluateDailyPnl(input: {
+  baselineValueUsd: number;
+  currentValueUsd: number;
+  targets?: DailyPnlTargets;
+}): DailyPnlStatus {
+  const { baselineValueUsd, currentValueUsd, targets } = input;
+  const pnlUsd = currentValueUsd - baselineValueUsd;
+  const pnlPct = baselineValueUsd > 0 ? (pnlUsd / baselineValueUsd) * 100 : 0;
+
+  if (targets) {
+    const lossPctHit =
+      targets.lossLimitPct != null &&
+      targets.lossLimitPct > 0 &&
+      pnlPct <= -Math.abs(targets.lossLimitPct);
+    const lossUsdHit =
+      targets.lossLimitUsd != null &&
+      targets.lossLimitUsd > 0 &&
+      pnlUsd <= -Math.abs(targets.lossLimitUsd);
+
+    if (lossPctHit || lossUsdHit) {
+      const reasons: string[] = [];
+      if (lossPctHit) reasons.push(`${pnlPct.toFixed(2)}% <= -${Math.abs(targets.lossLimitPct!).toFixed(2)}%`);
+      if (lossUsdHit) reasons.push(`$${pnlUsd.toFixed(2)} <= -$${Math.abs(targets.lossLimitUsd!).toFixed(2)}`);
+      return {
+        baselineValueUsd,
+        currentValueUsd,
+        pnlUsd,
+        pnlPct,
+        breach: "loss_limit",
+        action: targets.lossAction ?? "pause_only",
+        reason: `Daily loss limit hit (${reasons.join(" & ")}).`,
+      };
+    }
+
+    const profitPctHit =
+      targets.profitTargetPct != null &&
+      targets.profitTargetPct > 0 &&
+      pnlPct >= Math.abs(targets.profitTargetPct);
+    const profitUsdHit =
+      targets.profitTargetUsd != null &&
+      targets.profitTargetUsd > 0 &&
+      pnlUsd >= Math.abs(targets.profitTargetUsd);
+
+    if (profitPctHit || profitUsdHit) {
+      const reasons: string[] = [];
+      if (profitPctHit) reasons.push(`${pnlPct.toFixed(2)}% >= +${Math.abs(targets.profitTargetPct!).toFixed(2)}%`);
+      if (profitUsdHit) reasons.push(`$${pnlUsd.toFixed(2)} >= +$${Math.abs(targets.profitTargetUsd!).toFixed(2)}`);
+      return {
+        baselineValueUsd,
+        currentValueUsd,
+        pnlUsd,
+        pnlPct,
+        breach: "profit_target",
+        action: targets.profitAction ?? "pause_and_flatten",
+        reason: `Daily profit target hit (${reasons.join(" & ")}).`,
+      };
+    }
+  }
+
+  return {
+    baselineValueUsd,
+    currentValueUsd,
+    pnlUsd,
+    pnlPct,
+    breach: "none",
+  };
+}
+
+const ruleDailyPnlGuard: RiskRule = (intent, state) => {
+  // Daily P&L guardrails may ONLY pause new buys — NEVER block protective sells!
+  if (intent.side === "sell") return null;
+  if (!state.dailyPnlTargets) return null;
+  if (state.dailyPnlUsd === undefined && state.dailyPnlPct === undefined) return null;
+
+  const targets = state.dailyPnlTargets;
+  const pnlUsd = state.dailyPnlUsd ?? 0;
+  const pnlPct = state.dailyPnlPct ?? 0;
+
+  const lossPctHit =
+    state.dailyPnlPct !== undefined &&
+    targets.lossLimitPct != null &&
+    targets.lossLimitPct > 0 &&
+    pnlPct <= -Math.abs(targets.lossLimitPct);
+  const lossUsdHit =
+    state.dailyPnlUsd !== undefined &&
+    targets.lossLimitUsd != null &&
+    targets.lossLimitUsd > 0 &&
+    pnlUsd <= -Math.abs(targets.lossLimitUsd);
+
+  if (lossPctHit || lossUsdHit) {
+    return {
+      approved: false,
+      rule: "daily_loss_limit",
+      reason: `Daily loss limit hit (${pnlPct.toFixed(2)}% / $${pnlUsd.toFixed(2)}). New buys paused until next UTC day.`,
+    };
+  }
+
+  const profitPctHit =
+    state.dailyPnlPct !== undefined &&
+    targets.profitTargetPct != null &&
+    targets.profitTargetPct > 0 &&
+    pnlPct >= Math.abs(targets.profitTargetPct);
+  const profitUsdHit =
+    state.dailyPnlUsd !== undefined &&
+    targets.profitTargetUsd != null &&
+    targets.profitTargetUsd > 0 &&
+    pnlUsd >= Math.abs(targets.profitTargetUsd);
+
+  if (profitPctHit || profitUsdHit) {
+    return {
+      approved: false,
+      rule: "daily_profit_target",
+      reason: `Daily profit target hit (${pnlPct.toFixed(2)}% / $${pnlUsd.toFixed(2)}). New buys paused until next UTC day.`,
+    };
+  }
+
+  return null;
+};
+
 const ruleAiEventVeto: RiskRule = (intent, state) => {
   // AI high-severity flags may ONLY pause buys — NEVER block sells!
   if (intent.side === "sell") return null;
@@ -316,6 +441,7 @@ const RULES: RiskRule[] = [
   ruleMarketHours,
   ruleStaleAndSanityQuote,
   ruleDrawdownBreaker,
+  ruleDailyPnlGuard,
   ruleAiEventVeto,
 ];
 
